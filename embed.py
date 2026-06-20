@@ -73,4 +73,4 @@ def embed_documents(directory_path: str = "./data", chunk_size: int = 1000):
 
 
 if __name__ == "__main__":
-    embed_documents
+    embed_documents()
