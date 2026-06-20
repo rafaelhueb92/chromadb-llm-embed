@@ -1,34 +1,44 @@
-import chromadb
-from chroma_emb import emb
+from pathlib import Path
+from services import collection,client
+from embed import embed_documents
 
-chromadb_client = chromadb.Client()
+model_answer = "gpt-3.5-turbo"
 
-collection_name = "test_collection"
+def verify_data_embedded() -> bool:
+    try:
+        count = collection.count()
+        if count > 0:
+            print(f"Data verified: {count} documents found in collection")
+            return True
+        else:
+            print("Warning: No documents found in collection. Data may not be embedded.")
+            return False
+    except Exception as e:
+        print(f"Error verifying embedded data: {e}")
+        return False
 
-collection = chromadb_client.get_or_create_collection(
-    name=collection_name, embedding_function=emb
-)
+def measure_chunks(chunks: list[str]) -> dict:
+    if not chunks:
+        return {"count": 0, "total_chars": 0, "avg_chars": 0, "max_chars": 0, "min_chars": 0, "chunks": []}
+    
+    chunk_sizes = [len(chunk) for chunk in chunks]
+    return {
+        "count": len(chunks),
+        "total_chars": sum(chunk_sizes),
+        "avg_chars": sum(chunk_sizes) / len(chunks),
+        "max_chars": max(chunk_sizes),
+        "min_chars": min(chunk_sizes),
+        "chunks": chunk_sizes
+    }
 
-documents = [
-    {"id": "1", "text": "This is the first document."},
-    {"id": "2", "text": "This is the second document."},
-    {"id": "3", "text": "This is the third document."},
-]
+def query_documents(question, n_results=2) -> list[str]:
+    results = collection.query(query_texts=question,n_results=n_results)
 
-print("Including documents")
+    relevant_chunks = [doc for sublist in results["documents"] for doc in sublist]
 
-for doc in documents:
-    collection.add(ids=doc["id"], documents=doc["text"])
+    return relevant_chunks
 
-query = "This is the first document."
-
-print("Searching for documents with query:", query)
-
-results = collection.query(query_texts=[query], n_results=2)
-
-for idx, document in enumerate(results["documents"][0]):
-    doc_id = results["ids"][0][idx]
-    distance = results["distances"][0][idx]
-    print(
-        f" For query: {query}, \n Found simlar document: {document} (id: {doc_id} distance: {distance})"
-    )
+def generate_response(question:str, relevant_chunks:list[str]) -> str:
+    context = "\n\n".join(relevant_chunks)
+    prompt = (
+        "You are an assistent for question-answering tasks. You will have to pontually " 
